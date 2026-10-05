@@ -13,7 +13,6 @@ import {
 import { homedir } from "node:os"
 import type {
   AgentProvider,
-  AskUserQuestionItem,
   ChatAttachment,
   ChatSkillsSnapshot,
   CodexReasoningEffort,
@@ -35,10 +34,12 @@ import { AsyncQueue } from "./async-queue"
 import { resolveClaudeExecutable } from "./claude-executable"
 import { projectFolderProblem, withClaudeLaunchDiagnostics } from "./claude-launch"
 import { LOG_PREFIX } from "../shared/branding"
-import { KannaToolRuntime, KannaToolEventFilter, type KannaToolHost } from "./kanna-tools"
+import { KannaToolRuntime, KannaToolEventFilter, ALL_KANNA_TOOLS, type KannaToolDefinition, type KannaToolHost } from "./kanna-tools"
 import type { KannaToolGateway } from "./kanna-tool-gateway"
 import { SecretsService } from "./secrets"
 import type { ChatOrchestrator } from "./orchestrator"
+import { CURSOR_ASK_USER_QUESTION_SYSTEM_MESSAGE, formatQuestionAnswersFollowUp } from "./kanna-ask-tools"
+export { formatQuestionAnswersFollowUp } from "./kanna-ask-tools"
 import { createClaudeKannaTools } from "./kanna-tool-adapters"
 import { buildPromptRefusal } from "./agent-to-agent"
 import type { PeerClient } from "./peer-client"
@@ -217,6 +218,7 @@ interface PendingToolRequest {
   validateResult?: (result: unknown) => void
   /** A `secrets.submit` is storing values for it; a second one waits its turn by being refused. */
   submitting?: boolean
+  parked?: boolean
 }
 
 function normalizePreviewText(text: string) {
@@ -285,6 +287,8 @@ interface ActiveTurn {
   planExited?: boolean
   /** A peer turn: the work runs on another machine (`ChatRecord.remote`). See `cancel`. */
   remote?: true
+  parkedSettled: Promise<void> | null
+  heldResult: TranscriptEntry | null
 }
 
 interface ClaudeSessionHandle {
@@ -425,6 +429,7 @@ export interface AgentCoordinatorArgs {
     provider: AgentProvider,
     query: { cwd: string; sessionToken: string | null | undefined }
   ) => SessionArtifactStatus
+  kannaToolDefinitions?: readonly KannaToolDefinition[]
 }
 
 
@@ -593,21 +598,6 @@ export function buildPromptText(content: string, attachments: ChatAttachment[]) 
     trimmed || "Please inspect the attached files.",
     attachmentHint,
   ].join("\n\n").trim()
-}
-
-/**
- * The user's answers to an AskUserQuestion, as the prompt of a follow-up
- * turn for harnesses that cannot take the answer mid-turn. Answers are keyed
- * by question id when the question has one, else by its text.
- */
-export function formatQuestionAnswersFollowUp(questions: AskUserQuestionItem[], result: unknown) {
-  const answers = asRecord(asRecord(result)?.answers) ?? {}
-  const lines = questions.map((question) => {
-    const raw = (question.id ? answers[question.id] : undefined) ?? answers[question.question]
-    const picked = (Array.isArray(raw) ? raw : raw == null ? [] : [raw]).map(String).filter(Boolean)
-    return `- ${question.question}\n  ${picked.length > 0 ? picked.join(", ") : "(no answer)"}`
-  })
-  return `Here are my answers to your questions:\n\n${lines.join("\n")}`
 }
 
 function discardedToolResult(
@@ -1316,6 +1306,7 @@ export class AgentCoordinator {
   private readonly peer: Pick<PeerClient, "callPeer"> | null
   private readonly peerPollMs: number | undefined
   private secretsService: SecretsService | null
+  private readonly kannaToolDefinitions: readonly KannaToolDefinition[]
   private reportBackgroundError: ((message: string) => void) | null = null
   private onClaudeRateLimit: ((info: ClaudeRateLimitInfoRaw) => void) | null = null
   private readonly modelCache: ProviderModelCache | null
@@ -1407,6 +1398,7 @@ export class AgentCoordinator {
     this.secretsService = args.secrets ?? null
     this.peer = args.peer ?? null
     this.peerPollMs = args.peerPollMs
+    this.kannaToolDefinitions = args.kannaToolDefinitions ?? ALL_KANNA_TOOLS
   }
 
   /** Made on first use, so a coordinator that never sees a secret never touches a keychain. */
@@ -2660,7 +2652,8 @@ export class AgentCoordinator {
           orchestration: this.orchestration ?? undefined,
           projectId: project.id,
           secrets: this.secrets,
-        })
+          parkInput: (toolUseId) => this.parkToolInput(args.chatId, toolUseId),
+        }, this.kannaToolDefinitions)
         return active.customTools.execute(name, input, signal)
       },
     }
@@ -2764,6 +2757,7 @@ export class AgentCoordinator {
         cursorContent,
         buildKannaSystemMessage(buildKannaAgentId("cursor", args.model), { delegator })
       )
+      cursorContent = appendSystemMessageBlock(cursorContent, CURSOR_ASK_USER_QUESTION_SYSTEM_MESSAGE)
       // Cursor cannot fork (see canForkChat), so a turn always resumes its own session.
       turn = await this.cursorManager.startTurn({
         cwd: project.localPath,
@@ -2884,6 +2878,8 @@ export class AgentCoordinator {
       hasFinalResult: false,
       cancelRequested: false,
       cancelRecorded: false,
+      parkedSettled: null,
+      heldResult: null,
     }
     this.activeTurns.set(args.chatId, active)
     markToolsReady()
@@ -3544,6 +3540,8 @@ export class AgentCoordinator {
       hasFinalResult: false,
       cancelRequested: false,
       cancelRecorded: false,
+      parkedSettled: null,
+      heldResult: null,
     }
     this.activeTurns.set(session.chatId, active)
     await this.store.recordTurnStarted(session.chatId, session.model)
@@ -3763,6 +3761,12 @@ export class AgentCoordinator {
         }
 
         if (!event.entry || customToolEvents.skip(event.entry)) continue
+        // A parked question outlives the Cursor process. Hold the turn's
+        // success result so it stays active and waiting_for_user.
+        if (event.entry.kind === "result" && !event.entry.isError && active.pendingTool?.parked) {
+          active.heldResult = event.entry
+          continue
+        }
         await this.store.appendMessage(active.chatId, event.entry)
         this.trackSubagentFromEntry(active.chatId, active.provider, event.entry)
 
@@ -3789,6 +3793,9 @@ export class AgentCoordinator {
 
         this.emitStateChange(active.chatId)
       }
+      if (active.heldResult && active.parkedSettled && !active.cancelRequested) {
+        await active.parkedSettled
+      }
     } catch (error) {
       if (!active.cancelRequested) {
         const message = error instanceof Error ? error.message : String(error)
@@ -3805,6 +3812,7 @@ export class AgentCoordinator {
         await this.store.recordTurnFailed(active.chatId, message)
       }
     } finally {
+      await this.discardParkedTool(active)
       if (active.cancelRequested && !active.cancelRecorded) {
         await this.store.recordTurnCancelled(active.chatId)
       }
@@ -3997,6 +4005,33 @@ export class AgentCoordinator {
     active.turn.close()
   }
 
+  private parkToolInput(chatId: string, toolUseId: string): boolean {
+    const active = this.activeTurns.get(chatId)
+    const pending = active?.pendingTool
+    if (!active || active.cancelRequested || !pending || pending.toolUseId !== toolUseId) return false
+    pending.parked = true
+    // The tool call has returned, so the coordinator writes the result now.
+    pending.resultOwner = undefined
+    const resolve = pending.resolve
+    let settle!: () => void
+    active.parkedSettled = new Promise<void>((done) => { settle = done })
+    pending.resolve = (result) => { resolve(result); settle() }
+    return true
+  }
+
+  private async discardParkedTool(active: ActiveTurn) {
+    const pending = active.pendingTool
+    if (!pending?.parked) return
+    active.pendingTool = null
+    const result = discardedToolResult(pending.tool)
+    try {
+      await this.store.appendMessage(active.chatId, timestamped({ kind: "tool_result", toolId: pending.toolUseId, content: result }))
+    } catch {
+      // Best effort: cleanup below must still run.
+    }
+    pending.resolve(result)
+  }
+
   private async requestToolInput(chatId: string, request: HarnessToolRequest, signal?: AbortSignal): Promise<unknown> {
     const active = this.activeTurns.get(chatId)
     if (!active || active.cancelRequested) throw new Error("Chat turn ended")
@@ -4121,6 +4156,11 @@ export class AgentCoordinator {
     }
     pending.validateResult?.(command.result)
 
+    // Clear the request before the awaited transcript write so a concurrent
+    // second submission cannot append another result for the same question.
+    active.pendingTool = null
+    active.status = "running"
+
     if (pending.resultOwner !== "tool") {
       await this.store.appendMessage(
         command.chatId,
@@ -4131,9 +4171,6 @@ export class AgentCoordinator {
         })
       )
     }
-
-    active.pendingTool = null
-    active.status = "running"
 
     if (pending.tool.toolKind === "exit_plan_mode") {
       const result = (command.result ?? {}) as {
@@ -4173,7 +4210,7 @@ export class AgentCoordinator {
       pending.tool.toolKind === "ask_user_question"
       // A Kanna tool's own question (`resultOwner: "tool"`) is answered in place.
       && pending.resultOwner !== "tool"
-      && (active.provider === "grok" || active.provider === "antigravity")
+      && (active.provider === "grok" || active.provider === "antigravity" || (active.provider === "cursor" && pending.parked))
     ) {
       active.postToolFollowUp = {
         content: formatQuestionAnswersFollowUp(pending.tool.input.questions, command.result),
