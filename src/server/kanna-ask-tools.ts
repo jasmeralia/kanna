@@ -18,13 +18,14 @@ export const ASK_PARKED_RESULT_TEXT =
 export const ASK_ALREADY_PARKED_TEXT =
   "A question is already waiting for the user's answer. End your turn now; the answers will arrive as your next message."
 
-export const CURSOR_ASK_USER_QUESTION_SYSTEM_MESSAGE =
-  "<system-message>Your built-in AskQuestion tool does not work in this environment: every call is "
-  + "rejected automatically and the user never sees it. When you need input from the user, call the "
-  + "ask_user_question tool from the Kanna MCP server instead. Discover the server's current "
-  + "namespace from the available MCP tools; it may change between turns. If it says the "
-  + "question is waiting for an answer, end your turn immediately; the answers will arrive as the "
-  + "next message.</system-message>"
+export const KANNA_ASK_USER_QUESTION_SYSTEM_MESSAGE =
+  "<system-message>When a decision blocks progress, call the ask_user_question tool from the Kanna MCP server. "
+  + "Do not ask the blocking question only in ordinary text. Discover the server's current namespace from "
+  + "the available MCP tools; it may change between turns. If the result says the question is waiting for "
+  + "an answer, end your turn immediately; the answers will arrive as the next message.</system-message>"
+
+/** @deprecated Prefer the provider-neutral name for new integrations. */
+export const CURSOR_ASK_USER_QUESTION_SYSTEM_MESSAGE = KANNA_ASK_USER_QUESTION_SYSTEM_MESSAGE
 
 const questionSchema = z.strictObject({
   id: z.string().min(1),
