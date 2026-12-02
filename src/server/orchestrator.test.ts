@@ -1941,7 +1941,7 @@ describe("messages between agents", () => {
     expect(codex.turn(child.chatId).content).toContain(NOBODY)
   })
 
-  test("the notice names Claude's tools to a Claude chat, and none to a provider that has none", async () => {
+  test("the notice names Claude's and Cursor's user-input tools", async () => {
     const { orchestrator, userChat } = await setup()
     const root = await userChat()
     const child = await orchestrator.createChat(root, { message: "audit the parser" })
@@ -1951,7 +1951,7 @@ describe("messages between agents", () => {
     expect(notice("claude")).toStartWith("<system-message>This message was sent by the agent in Kanna chat")
     expect(notice("claude")).toEndWith("</system-message>")
     expect(notice("cursor")).toContain(NOBODY)
-    expect(notice("cursor")).not.toContain("Do not call")
+    expect(notice("cursor")).toContain("Do not call ask_user_question.")
     // With nothing known of the turn, the notice is as it was.
     expect(orchestrator.buildTurnNotices(child.chatId, source)[0]).not.toContain(NOBODY)
   })

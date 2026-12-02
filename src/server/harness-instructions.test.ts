@@ -97,7 +97,7 @@ describe("buildKannaSystemInstructions", () => {
   test("routes blocking clarifications through the structured question flow in every mode", () => {
     const instructions = buildKannaSystemInstructions(AGENT_ID)
     expect(instructions).toContain("blocks meaningful progress")
-    expect(instructions).toContain("AskUserQuestion tool")
+    expect(instructions).toContain("user-input tool exposed to this provider")
     expect(instructions).toContain("Wait for the tool result")
     expect(instructions).toContain("normal mode as well as plan mode")
     expect(instructions).toContain("non-blocking questions in ordinary conversation")
