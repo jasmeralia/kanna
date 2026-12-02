@@ -2685,6 +2685,35 @@ describe("CodexAppServerManager", () => {
 })
 
 describe("Codex shared tools", () => {
+  test("restarts a session opened for recovery without tools when the turn needs Kanna MCP", async () => {
+    const processes: FakeCodexProcess[] = []
+    const manager = new CodexAppServerManager({
+      spawnProcess: () => {
+        const process = new FakeCodexProcess((message, child) => {
+          if (message.method === "initialize") child.writeServerMessage({ id: message.id, result: {} })
+          if (message.method === "thread/start" || message.method === "thread/resume") {
+            child.writeServerMessage({ id: message.id, result: { thread: { id: "thread-recovered" } } })
+          }
+        })
+        processes.push(process)
+        return process as never
+      },
+    })
+    try {
+      await manager.startSession({ chatId: "recovery", cwd: "/repo", model: "gpt-5.4", sessionToken: null })
+      await manager.startSession({
+        chatId: "recovery", cwd: "/repo", model: "gpt-5.4", sessionToken: "thread-recovered",
+        customTools: { execute: async () => ({ content: [{ type: "text", text: "ok" }] }) },
+      })
+      expect(processes).toHaveLength(2)
+      const resumed = processes[1]!.messages.find((message: any) => message.method === "thread/resume") as any
+      expect(resumed.params.config["mcp_servers.kanna"].url).toStartWith("http://127.0.0.1:")
+      expect(processes[0]!.killed).toBe(true)
+    } finally {
+      manager.stopAll()
+    }
+  })
+
   test("reports Kanna MCP tools in the Codex session metadata", async () => {
     const process = new FakeCodexProcess((message, child) => {
       if (message.method === "initialize") child.writeServerMessage({ id: message.id, result: {} })
