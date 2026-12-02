@@ -1,12 +1,18 @@
 import { describe, expect, test } from "bun:test"
-import { createElement } from "react"
-import { renderToStaticMarkup } from "react-dom/server"
+import { createElement, type ReactNode } from "react"
+import { renderToStaticMarkup as renderToStaticMarkupRaw } from "react-dom/server"
 import { MemoryRouter } from "react-router-dom"
 import { PROVIDERS } from "../../../shared/types"
 import { useChatInputStore } from "../../stores/chatInputStore"
 import { useChatPreferencesStore } from "../../stores/chatPreferencesStore"
 import { TooltipProvider } from "../ui/tooltip"
 import { ChatInput, getClipboardImageFiles, trimTrailingPastedNewlines, willExceedAttachmentLimit } from "./ChatInput"
+
+function renderToStaticMarkup(element: ReactNode) {
+  return renderToStaticMarkupRaw(createElement(MemoryRouter, null,
+    createElement(TooltipProvider, null, element),
+  ))
+}
 
 function createClipboardItem(args: {
   kind?: string
@@ -127,17 +133,13 @@ describe("trimTrailingPastedNewlines", () => {
 
 describe("ChatInput", () => {
   test("renders + as a native file input target after the field, on every width", () => {
-    const html = renderToStaticMarkup(createElement(MemoryRouter, null,
-      createElement(TooltipProvider, null,
-        createElement(ChatInput, {
-          onSubmit: async () => undefined,
-          disabled: false,
-          canCancel: false,
-          activeProvider: null,
-          availableProviders: PROVIDERS,
-        }),
-      ),
-    ))
+    const html = renderToStaticMarkup(createElement(ChatInput, {
+      onSubmit: async () => undefined,
+      disabled: false,
+      canCancel: false,
+      activeProvider: null,
+      availableProviders: PROVIDERS,
+    }))
 
     expect(html).toContain('aria-label="Add attachment"')
     expect(html).toContain('type="file"')
