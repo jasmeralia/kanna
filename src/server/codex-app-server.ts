@@ -14,10 +14,12 @@ import type { HarnessEvent, HarnessToolRequest, HarnessTurn } from "./harness-ty
 import { appendSystemMessageBlock, buildSkillSystemMessage } from "./harness-skills"
 import { buildKannaAgentId } from "./attribution"
 import { buildKannaSystemInstructions } from "./harness-instructions"
+import { KANNA_ASK_USER_QUESTION_SYSTEM_MESSAGE } from "./kanna-ask-tools"
 import { AsyncQueue } from "./async-queue"
 import type { SubagentActivityUpdate } from "./background-tasks"
 import type { KannaToolHost } from "./kanna-tools"
 import { createKannaMcpServer } from "./kanna-mcp"
+import { ALL_KANNA_TOOLS } from "./kanna-tools"
 import { asNumber, asRecord } from "../shared/json"
 import { timestamped } from "./transcript"
 import {
@@ -1049,7 +1051,7 @@ export class CodexAppServerManager {
     }
 
     const child = this.spawnProcess(args.cwd, args.env)
-    const customTools = args.customTools ? createKannaMcpServer(args.customTools) : undefined
+    const customTools = args.customTools ? createKannaMcpServer(args.customTools, ALL_KANNA_TOOLS) : undefined
     const context: SessionContext = {
       customTools,
       chatId: args.chatId,
@@ -1228,7 +1230,7 @@ export class CodexAppServerManager {
             // Codex's instruction channel is per-turn, not per-session: this is
             // re-sent every turn by design. It appends to the built-in
             // developer message rather than replacing it.
-            developer_instructions: buildKannaSystemInstructions(buildKannaAgentId("codex", args.model), { delegator: args.delegator }),
+            developer_instructions: `${buildKannaSystemInstructions(buildKannaAgentId("codex", args.model), { delegator: args.delegator })}\n\n${KANNA_ASK_USER_QUESTION_SYSTEM_MESSAGE}`,
           },
         },
       } satisfies TurnStartParams)
