@@ -280,15 +280,19 @@ export function buildCodexMcpIsolationConfig(args: {
 // past it the thread starts with whatever was found rather than not at all.
 const MCP_DISCOVERY_TIMEOUT_MS = 5_000
 
-function codexSystemInitEntry(model: string): TranscriptEntry {
+function codexSystemInitEntry(model: string, hasKannaMcp: boolean): TranscriptEntry {
+  const mcpServers = hasKannaMcp ? [{ name: "kanna", status: "connected" }] : []
   return timestamped({
     kind: "system_init",
     provider: "codex",
     model,
-    tools: ["Bash", "Write", "Edit", "WebSearch", "TodoWrite", "AskUserQuestion", "ExitPlanMode"],
+    tools: [
+      "Bash", "Write", "Edit", "WebSearch", "TodoWrite", "AskUserQuestion", "ExitPlanMode",
+      ...(hasKannaMcp ? ALL_KANNA_TOOLS.map(({ name }) => `mcp__kanna__${name}`) : []),
+    ],
     agents: ["spawnAgent", "sendInput", "resumeAgent", "wait", "closeAgent"],
     slashCommands: [],
-    mcpServers: [],
+    mcpServers,
   })
 }
 
@@ -1177,7 +1181,7 @@ export class CodexAppServerManager {
     if (context.sessionToken) {
       queue.push({ type: "session_token", sessionToken: context.sessionToken })
     }
-    queue.push({ type: "transcript", entry: codexSystemInitEntry(args.model) })
+    queue.push({ type: "transcript", entry: codexSystemInitEntry(args.model, Boolean(context.customTools)) })
 
     const pendingTurn: PendingTurn = {
       turnId: null,
