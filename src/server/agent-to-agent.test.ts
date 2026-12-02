@@ -12,7 +12,7 @@ describe("the tools that stop a turn for the user", () => {
     expect(Object.keys(USER_PROMPT_TOOLS).sort()).toEqual(SERVER_PROVIDERS.map((entry) => entry.id).sort())
     expect(userPromptToolsFor({ provider: "claude", ...DEFAULT })).toEqual(["AskUserQuestion", "ExitPlanMode"])
     expect(userPromptToolsFor({ provider: "codex", ...DEFAULT })).toEqual(["request_user_input"])
-    expect(userPromptToolsFor({ provider: "cursor", ...DEFAULT })).toEqual([])
+    expect(userPromptToolsFor({ provider: "cursor", ...DEFAULT })).toEqual(["ask_user_question"])
     expect(userPromptToolsFor({ provider: "pi", ...DEFAULT })).toEqual([])
     // Its question ends the turn in any mode. Its plan approval is Kanna's, not a tool.
     expect(userPromptToolsFor({ provider: "antigravity", ...DEFAULT })).toEqual(["ask_question"])
@@ -45,7 +45,8 @@ describe("buildAgentToAgentNote", () => {
       + "If you cannot go on, say what you need in your final reply and stop there.",
     )
     // A provider is not told about tools it does not have.
-    for (const provider of ["cursor", "pi", "grok"] as const) {
+    expect(buildAgentToAgentNote({ provider: "cursor", ...DEFAULT })).toContain("Do not call ask_user_question.")
+    for (const provider of ["pi", "grok"] as const) {
       const note = buildAgentToAgentNote({ provider, ...DEFAULT })
       expect(note).not.toContain("Do not call")
       expect(note).toContain("nobody is at the other end")
