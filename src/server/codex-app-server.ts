@@ -1045,6 +1045,7 @@ export class CodexAppServerManager {
       && !existing.closed
       && existing.cwd === args.cwd
       && existing.disablePreconfiguredMcp === disablePreconfiguredMcp
+      && Boolean(existing.customTools) === Boolean(args.customTools)
       && !args.pendingForkSessionToken
     ) {
       return
