@@ -11,7 +11,7 @@ describe("the tools that stop a turn for the user", () => {
   test("every provider is accounted for, with none for the ones that cannot ask", () => {
     expect(Object.keys(USER_PROMPT_TOOLS).sort()).toEqual(SERVER_PROVIDERS.map((entry) => entry.id).sort())
     expect(userPromptToolsFor({ provider: "claude", ...DEFAULT })).toEqual(["AskUserQuestion", "ExitPlanMode"])
-    expect(userPromptToolsFor({ provider: "codex", ...DEFAULT })).toEqual(["request_user_input"])
+    expect(userPromptToolsFor({ provider: "codex", ...DEFAULT })).toEqual(["request_user_input", "ask_user_question"])
     expect(userPromptToolsFor({ provider: "cursor", ...DEFAULT })).toEqual(["ask_user_question"])
     expect(userPromptToolsFor({ provider: "pi", ...DEFAULT })).toEqual([])
     // Its question ends the turn in any mode. Its plan approval is Kanna's, not a tool.
@@ -40,7 +40,7 @@ describe("buildAgentToAgentNote", () => {
     )
     expect(buildAgentToAgentNote({ provider: "codex", ...DEFAULT })).toBe(
       "While you work on this message you are talking to an agent, and nobody is at the other end to answer a prompt. "
-      + "Do not call request_user_input. "
+      + "Do not call request_user_input or ask_user_question. "
       + "Where you would ask, make the reasonable choice and say what you assumed in your reply. "
       + "If you cannot go on, say what you need in your final reply and stop there.",
     )

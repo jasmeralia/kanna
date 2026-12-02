@@ -53,7 +53,9 @@ export const USER_PROMPT_TOOLS: Record<AgentProvider, readonly UserPromptTool[]>
     { name: "ExitPlanMode" },
     { name: "EnterPlanMode", only: "autoPlan" },
   ],
-  codex: [{ name: "request_user_input" }],
+  // Codex's native request_user_input and Kanna's parked MCP question tool
+  // both stop the turn for a user response.
+  codex: [{ name: "request_user_input" }, { name: "ask_user_question" }],
   cursor: [{ name: "ask_user_question" }],
   grok: [
     { name: "AskUserQuestion", only: "planMode" },

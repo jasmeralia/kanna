@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test"
+import { Client } from "@modelcontextprotocol/sdk/client/index.js"
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js"
 import { EventEmitter } from "node:events"
 import { PassThrough } from "node:stream"
 import { buildCodexMcpIsolationConfig, CodexAppServerManager } from "./codex-app-server"
@@ -2704,6 +2706,15 @@ describe("Codex shared tools", () => {
         expect(config.url).toStartWith("http://127.0.0.1:")
         expect(config.tool_timeout_sec).toBeGreaterThan(3600)
         expect((await fetch(config.url)).status).toBe(401)
+        const mcpClient = new Client({ name: "codex-app-server-test", version: "1" })
+        try {
+          await mcpClient.connect(new StreamableHTTPClientTransport(new URL(config.url), {
+            requestInit: { headers: config.http_headers },
+          }))
+          expect((await mcpClient.listTools()).tools.map((tool) => tool.name)).toContain("ask_user_question")
+        } finally {
+          await mcpClient.close()
+        }
         manager.stopSession("tools")
         await expect(fetch(config.url)).rejects.toThrow()
       } finally {

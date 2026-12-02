@@ -1851,7 +1851,7 @@ describe("messages between agents", () => {
     // The first message of a chat it starts.
     const child = await orchestrator.createChat(root, { message: "audit the parser" })
     expect(codex.turn(child.chatId).content).toContain(NOBODY)
-    expect(codex.turn(child.chatId).content).toContain("Do not call request_user_input.")
+    expect(codex.turn(child.chatId).content).toContain("Do not call request_user_input or ask_user_question.")
     expect(codex.turn(child.chatId).content).not.toContain("AskUserQuestion")
     expect(codex.turn(child.chatId).skipPlanApproval).toBe(true)
     // In one notice with who sent it, after where the reply goes.
