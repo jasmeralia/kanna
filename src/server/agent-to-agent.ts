@@ -28,7 +28,8 @@ import type { AgentProvider } from "../shared/types"
  *   and Kanna parks the turn for the answer (`antigravity-cli.ts`). Its plan
  *   approval is not a tool either. Kanna raises it when the agent writes a
  *   plan that asks for feedback, and `skipPlanApproval` stops that.
- * - cursor, pi: none. Neither has a call that reaches the user.
+ * - cursor: Kanna's `ask_user_question` MCP tool.
+ * - pi: none. It has no call that reaches the user.
  *
  * A permission prompt is not here because none can happen: Claude's
  * `canUseTool` allows every other tool, Codex runs with `approvalPolicy:
@@ -53,7 +54,7 @@ export const USER_PROMPT_TOOLS: Record<AgentProvider, readonly UserPromptTool[]>
     { name: "EnterPlanMode", only: "autoPlan" },
   ],
   codex: [{ name: "request_user_input" }],
-  cursor: [],
+  cursor: [{ name: "ask_user_question" }],
   grok: [
     { name: "AskUserQuestion", only: "planMode" },
     { name: "ExitPlanMode", only: "planMode" },
