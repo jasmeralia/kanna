@@ -93,9 +93,9 @@ export const KANNA_VISUALIZATION_INSTRUCTIONS = [
 ].join("\n")
 
 const USER_QUESTION_INSTRUCTIONS = [
-  "When a missing detail or decision blocks meaningful progress on the user's request, ask it with the AskUserQuestion tool so the user can answer through Kanna's structured question UI.",
+  "When a missing detail or decision blocks meaningful progress on the user's request, use the user-input tool exposed to this provider so the user can answer through Kanna's structured question UI.",
   "Wait for the tool result before doing work that depends on the answer. Ask concise questions and include clear options when they help; leave room for a custom answer when appropriate.",
-  "Use this flow in normal mode as well as plan mode. Keep optional, non-blocking questions in ordinary conversation, and answer the user's questions directly without invoking AskUserQuestion.",
+  "Use this flow in normal mode as well as plan mode when the provider supports it. Keep optional, non-blocking questions in ordinary conversation, and answer the user's questions directly without invoking a question tool.",
 ].join(" ")
 
 /**
