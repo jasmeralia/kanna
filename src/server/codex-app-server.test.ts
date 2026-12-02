@@ -2746,6 +2746,30 @@ describe("CodexAppServerManager", () => {
 })
 
 describe("Codex shared tools", () => {
+  test("reports Kanna MCP tools in the Codex session metadata", async () => {
+    const process = new FakeCodexProcess((message, child) => {
+      if (message.method === "initialize") child.writeServerMessage({ id: message.id, result: {} })
+      if (message.method === "thread/start") child.writeServerMessage({ id: message.id, result: { thread: { id: "thread-mcp" } } })
+      if (message.method === "turn/start") {
+        child.writeServerMessage({ id: message.id, result: { turn: { id: "turn-mcp", status: "inProgress", error: null } } })
+        child.writeServerMessage({ method: "turn/completed", params: { threadId: "thread-mcp", turn: { id: "turn-mcp", status: "completed", error: null } } })
+      }
+    })
+    const manager = new CodexAppServerManager({ spawnProcess: () => process as never })
+    try {
+      await manager.startSession({
+        chatId: "mcp-metadata", cwd: "/repo", model: "gpt-5.4", sessionToken: null,
+        customTools: { execute: async () => ({ content: [{ type: "text", text: "ok" }] }) },
+      })
+      const turn = await manager.startTurn({ chatId: "mcp-metadata", model: "gpt-5.4", content: "hi", planMode: false, onToolRequest: async () => ({}) })
+      const init = (await collectStream(turn.stream)).find((event) => event.type === "transcript" && event.entry.kind === "system_init")
+      expect(init?.type === "transcript" && init.entry.kind === "system_init" ? init.entry.mcpServers : []).toEqual([{ name: "kanna", status: "connected" }])
+      expect(init?.type === "transcript" && init.entry.kind === "system_init" ? init.entry.tools : []).toContain("mcp__kanna__ask_user_question")
+    } finally {
+      manager.stopAll()
+    }
+  })
+
   for (const method of ["thread/start", "thread/resume", "thread/fork"] as const) {
     test(`registers the chat MCP server on ${method}`, async () => {
       let config: any
