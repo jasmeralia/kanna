@@ -4210,7 +4210,7 @@ export class AgentCoordinator {
       pending.tool.toolKind === "ask_user_question"
       // A Kanna tool's own question (`resultOwner: "tool"`) is answered in place.
       && pending.resultOwner !== "tool"
-      && (active.provider === "grok" || active.provider === "antigravity" || (active.provider === "cursor" && pending.parked))
+      && (active.provider === "grok" || active.provider === "antigravity" || ((active.provider === "cursor" || active.provider === "codex") && pending.parked))
     ) {
       active.postToolFollowUp = {
         content: formatQuestionAnswersFollowUp(pending.tool.input.questions, command.result),
